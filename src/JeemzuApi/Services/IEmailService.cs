@@ -9,4 +9,6 @@ public interface IEmailService
 
     /// <summary>Sends the password-reset link. Only ever called for a verified address.</summary>
     Task<bool> SendPasswordResetAsync(string to, string username, string link, CancellationToken ct = default);
+
+    Task<bool> SendBudgetActionAlertAsync(string to, string budgetUrl, IReadOnlyList<string> actions, CancellationToken ct = default);
 }

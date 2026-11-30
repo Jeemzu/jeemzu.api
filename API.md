@@ -33,11 +33,6 @@ Username and password remain the sign-in credentials. Registration also collects
 
 ## Endpoints
 
-Budget assistant chat accepts an optional `statement` object containing `text` and
-base64 JPEG `images` prepared by the browser. The admin-only endpoint sends these
-contents to the configured OpenAI model for a reviewable bill proposal; it does
-not save the statement. A request permits at most 100,000 text characters, 12
-images totaling 6 MB, and 9 MB overall. Provider retention policies apply.
 
 ### Private Admin Files — `/api/admin/files`
 
@@ -366,18 +361,35 @@ Returned by the `/api/users/me` endpoints. Only ever served to the account's own
 | `Users`         | `Id` (guid PK), `Username` (unique), `Email` (unique among verified addresses), `EmailVerifiedAt`, `EmailListSubscribed`, `PasswordHash`, `Role`                          |
 | `UserTokens`    | `Id` (guid PK), `UserId` (FK → Users, cascade), `TokenHash` (SHA-256 of the emailed token), `Purpose` (`EmailVerification` \| `PasswordReset`), `ExpiresAt`, `ConsumedAt` |
 | `RefreshTokens` | `Id`, `Token` (unique), `Username`, `ExpiresAt`, `IsRevoked`                                                                                                              |
+| `BudgetAlertDeliveries` | `Id`, `UserId` (FK → Users, cascade), `Fingerprint` (unique per user), `SentAt` |
+
+---
+
+## Budgetize forecast and monthly check-in
+
+- Authenticated `POST /api/budget/forecast` accepts `{budget, today}` and returns a deterministic 12-month daily forecast, including active and recommended fixed transfers, shared-account balances, and each person's balance.
+- The engine runs on the server in cents and uses the same recurrence, pay-period, smoothing, transfer, and daily ledger rules as the browser.
+- `BudgetDataDto` persists `checkIns` (up to 60), `actionAlertsEnabled`, and `actionAlertsEnabledOnISO` in the existing JSONB snapshot. Older snapshots default to no check-ins and disabled alerts.
+- Email alerts are opt-in. The hosted worker requires a verified account email and configured Resend; it sends only for a shortfall within 14 days, a required increase to an existing confirmed transfer, or a monthly check-in overdue by more than one month. It does not alert when no action is needed.
+- `BudgetAlerts:Url` optionally configures the destination URL. The default is `https://jeemzu.me/budgetize?view=check-in`.
 
 ---
 
 ## Budgetize assistant - `/api/budget/chat`
 
 - Admin-only `POST` with `{question, history, budget, projection, today, strategy}`. Both the token and current account role must be Admin; the approval-only browser flow is unchanged.
-- `question`: 1-2,000 characters; `history`: up to 40 user/assistant messages, 8,000 characters/turn and 64,000 combined. The workflow reads only the last six. `today` is a real `yyyy-mm-dd` date; strategy is `suggested` or `minimum`.
-- `budget` is the current unsaved `BudgetDataDto`; `projection` is the client's authoritative weekly forecast. People must match the budget, with at most 32 weeks. Daily ledgers are omitted from prompts; compact context is limited to 150,000 characters.
-- Response: `{answer, intent, proposal, capabilityGap}`, where intent is `question`, `change_request` or `unsupported`. A proposal is `{summary, ops}` (up to 25 operations); optional operation fields are omitted, never null. Existing IDs and whole-cent amounts are validated before returning proposals.
-- The native .NET router and selected analyst/planner/gap stage each make one structured completion with the shared OpenAI key and Budgetize model. The server never applies operations or saves gaps: preview/apply and `POST /api/budget/gaps` remain separate.
-- Errors: `400` invalid input/context, `401` unauthorized, `403` not an admin, `413` body over 2 MB, `429` account/process capacity, `502` provider/structured-output failure, `503` shared key unavailable, `504` 90-second deadline. Controller errors use Problem Details; middleware limits/authentication may return empty bodies. Results are not cached.
-- Limit: 12 requests/account/5 minutes and four active workflows/process, no queue. Configuration health is exposed to admins without a billed provider check.
+- `question`: 1-2,000 characters; `history`: up to 40 user/assistant messages. The workflow reads only the last six. `today` is a real `yyyy-mm-dd` date; strategy is `suggested` or `minimum`.
+- `budget` is the current unsaved `BudgetDataDto` (including `lifeEvents`); `projection` is the client's authoritative weekly forecast. People must match the budget. Daily ledgers are omitted from prompts.
+- Response: `{answer, intent, proposal, capabilityGap}`, where intent is `question`, `change_request` or `unsupported`. A proposal is `{summary, ops}`; optional operation fields are omitted, never null. Existing IDs, whole-cent amounts, category conflicts and pay-period overlaps are validated before returning proposals.
+- Operations include `add_bill`/`update_bill` with `category`, `startISO`, `endISO`, plus `add_pay_period` and `end_pay_period` for income changes. Only the user can set `confirmedConcurrent`.
+- The server never applies operations or saves gaps: preview/apply and `POST /api/budget/gaps` remain separate.
+- Errors: `400` invalid input/context, `401` unauthorized, `403` not an admin, `502` provider/structured-output failure, `503` assistant not configured (`BudgetAssistant:OpenAIApiKey` missing), `504` deadline. Controller errors use Problem Details. Results are not cached. No Budgetize-specific rate or concurrency limit.
+
+### Related admin endpoints
+
+- `POST /api/budget/timeline` — `{notes, budget, today}` → `{events, dropped}`: dated life-event drafts (`job_start`, `job_end`, `move`, `bill_start`, `bill_end`, `income_change`, `other`). Not saved; the browser saves after review.
+- `POST /api/budget/statements/label` — `{series, budget, today}` → `{labels, dropped}`. `series` are redacted summaries computed in the browser (merchant, direction, cadence, typical cents, dates, count, status, amount changes). The AI only labels; labels are validated in code. 3-minute deadline.
+- `POST /api/budget/proposal/validate` — `{proposal, budget}` → `{proposal, dropped}`. Deterministic, no AI call; honours user-confirmed concurrent bills.
 - See [Budgetize workflow and deployment](README.md#budgetize-assistant-net) for supported operations and retiring the former service.
 
 ## Environment variables (Render)
@@ -388,8 +400,11 @@ Returned by the `/api/users/me` endpoints. Only ever served to the account's own
 | `Jwt__Secret`                          | HMAC-SHA256 signing key (256-bit random)                                         |
 | `Jwt__Issuer`                          | Token issuer claim (default: `jeemzu-api`)                                       |
 | `Jwt__Audience`                        | Token audience claim (default: `jeemzu-frontend`)                                |
-| `OpenAI__ApiKey`                       | Shared by profile chat, Budgetize, and embeddings                                |
-| `OpenAI__Model`                        | Shared chat/planning model (default `gpt-6-luna`)                                |
+| `OpenAI__ApiKey`                       | Profile chat and embeddings                                                      |
+| `OpenAI__Model`                        | Profile chat model (default `gpt-6-luna`)                                        |
+| `BudgetAssistant__OpenAIApiKey`        | Budgetize assistant key (secret; no fallback to `OpenAI__ApiKey`)                |
+| `BudgetAssistant__Model`               | Budgetize model (default `gpt-6-luna`)                                           |
+| `BudgetAssistant__MaxOutputTokens`     | Optional Budgetize output-token cap (unset by default)                           |
 | `OpenAI__EmbeddingModel`               | Embedding model for RAG search (default `text-embedding-3-small`)                |
 | `InternalApiKey`                       | Existing knowledge-search `X-Internal-Key` contract (not used by Budgetize)      |
 | `Resend__ApiKey`                       | Enables contact, verification, and password reset email                          |

@@ -51,10 +51,14 @@ services:
         value: gpt-6-luna
       - key: OpenAI__EmbeddingModel
         value: text-embedding-3-small
+      - key: BudgetAssistant__Model
+        value: gpt-6-luna
 
       - key: Jwt__Secret
         sync: false
       - key: OpenAI__ApiKey
+        sync: false
+      - key: BudgetAssistant__OpenAIApiKey
         sync: false
       - key: InternalApiKey
         sync: false
