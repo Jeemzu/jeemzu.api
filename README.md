@@ -228,6 +228,8 @@ If upgrading an existing local setup, update the host and port in your connectio
 
 Verification and reset links point at `Frontend:BaseUrl` (`http://localhost:5173` for standalone
 Development, `http://localhost:5174` from the frontend workspace, `https://jeemzu.me` otherwise).
+Development CORS allows both local frontend ports (`5173` and `5174`), plus any configured
+`Frontend:BaseUrl`, regardless of how the API is launched.
 Without `Resend:ApiKey` registration still succeeds — the email is
 skipped and logged, so the address stays unverified and can't be used for password recovery.
 
