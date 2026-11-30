@@ -5,12 +5,15 @@ internal static class BudgetAssistantPrompts
     public const string Capabilities = """
         HOW BUDGETIZE MODELS MONEY
         - Money is whole integer cents. $1,250.00 is 125000. Balances may be negative; payments cannot.
-        - Paychecks land on Wednesdays. Each person has a month-by-month schedule: year, month (0=January),
-          paycheckCount and perPaycheckCents. Missing months have UNKNOWN income, not assumed pay.
-        - Contributions to auto-pay and essentials are normally proportional to gross income and computed
-          from actual scheduled bills/debts. Per-person locked per-paycheck contributions and frontend
-          funding modes also affect the projection. Read these fields but do not propose changing them:
-          no supported operation changes contribution locks, funding mode, or debt payment strategy.
+        - Each person has payPeriods: label, cadence (weekly/biweekly/semimonthly/monthly), anchorISO
+          (first payday), endISO (inclusive, null = ongoing), payDays (semimonthly/monthly days of month)
+          and perPaycheckCents. Dates no period covers have UNKNOWN income, not assumed pay. When periods
+          overlap, the one with the latest anchorISO wins.
+        - Auto-pay and essentials are funded by fixed per-paycheck transfers sized over 12 months with a
+          cushion (planSettings); confirmedPlan holds the transfers set up at the bank. Contributions are
+          split by gross-pay share unless a person has locked per-paycheck amounts. Read these fields but
+          do not propose changing them: no supported operation changes locks, plan settings, the confirmed
+          plan, or debt payment strategy.
         - Bills (including subscriptions) and debts draft from paidFrom ("shared" or "autopay").
         - Recurrence: monthly, weekly, biweekly, quarterly, annual. Weekly/biweekly stride from anchorISO;
           calendar frequencies use dueDay, clamped to the last day of shorter months.
@@ -40,8 +43,9 @@ internal static class BudgetAssistantPrompts
         update_debt: targetId plus only the changed name, amountCents (minimum payment),
           dueDay, paidFrom, frequency, anchorISO, startISO, endISO.
         update_person: targetId and name (rename only).
-        set_month_income: targetId of person, year (1900-2999), month (0-11), perPaycheckCents >= 0;
-          optional paycheckCount (1-6), otherwise browser uses Wednesday calendar. One operation per month.
+        set_month_income: targetId of person, year (1900-2999), month (0-11), perPaycheckCents >= 0.
+          Sets that month's per-paycheck pay, keeping the cadence in force (weekly Wednesday if none).
+          paycheckCount is ignored. One operation per month.
         set_balance: balanceTarget ("essentials"/"autopay"/"personal"), amountCents; personal needs targetId.
         Every operation needs op and a short rationale. Copy existing IDs verbatim; never invent IDs.
         Only populate fields supported by that operation; all other nullable fields must be null.
@@ -49,10 +53,10 @@ internal static class BudgetAssistantPrompts
 
         NOT SUPPORTED BY THE ASSISTANT
         Interest accrual, amortization, payoff-date math, taxes, bank links or actual transaction tracking;
-        savings/investment accounts, new account types, formula/hourly income or non-Wednesday pay cadence.
+        savings/investment accounts, new account types, formula/hourly income, or changing pay cadence.
         Variable month-to-month income IS supported with set_month_income; one-time bonuses with add_one_off.
         No operations edit contribution locks, personal expense records, subscription classification,
-        strategy, forecast start, funding mode, reminders, categories/caps, or multi-user sharing.
+        strategy, forecast start, plan settings or confirmed transfers, reminders, categories/caps, or multi-user sharing.
         Do not claim a capability is supported merely because a related UI control exists.
         """;
 

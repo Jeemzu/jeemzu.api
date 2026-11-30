@@ -276,6 +276,38 @@ public class BudgetMonthlyIncomeDto
     public int PerPaycheckCents { get; set; }
 }
 
+/// <summary>A stretch of steady pay from one source; dates no period covers have unknown income.</summary>
+public class BudgetPayPeriodDto
+{
+    [Required]
+    [MaxLength(64)]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Employer or source; may be empty.</summary>
+    [MaxLength(200)]
+    public string Label { get; set; } = string.Empty;
+
+    [Required]
+    [RegularExpression("^(weekly|biweekly|semimonthly|monthly)$")]
+    public string Cadence { get; set; } = "weekly";
+
+    /// <summary>First payday; weekly and biweekly stride from it.</summary>
+    [Required]
+    [RegularExpression(BudgetRecurrence.DatePattern)]
+    public string AnchorISO { get; set; } = string.Empty;
+
+    /// <summary>Inclusive last day; null is open-ended.</summary>
+    [RegularExpression(BudgetRecurrence.DatePattern)]
+    public string? EndISO { get; set; }
+
+    /// <summary>Days of month for semimonthly (two) and monthly (one) pay; 31 means month end.</summary>
+    [MaxLength(2)]
+    public List<int> PayDays { get; set; } = [];
+
+    [Range(0, int.MaxValue)]
+    public int PerPaycheckCents { get; set; }
+}
+
 public class BudgetPersonDto
 {
     [Required]
@@ -286,9 +318,16 @@ public class BudgetPersonDto
     [MaxLength(200)]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Gross pay per month; months absent from this list are left blank in the projection.</summary>
+    [MaxLength(500)]
+    public List<BudgetPayPeriodDto> PayPeriods { get; set; } = [];
+
+    /// <summary>
+    /// Legacy monthly pay from snapshots before pay periods. Passed through so the
+    /// client can migrate it; never written once the client saves pay periods.
+    /// </summary>
     [MaxLength(600)]
-    public List<BudgetMonthlyIncomeDto> Schedule { get; set; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<BudgetMonthlyIncomeDto>? Schedule { get; set; }
 
     /// <summary>Signed — a checking account can be overdrawn.</summary>
     public int PersonalBalanceCents { get; set; }
@@ -567,6 +606,59 @@ public class BudgetDataDto
 
     [RegularExpression("^(suggested|minimum)$")]
     public string DebtStrategy { get; set; } = "suggested";
+
+    /// <summary>Null on snapshots saved before fixed plans; the client fills defaults.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BudgetPlanSettingsDto? PlanSettings { get; set; }
+
+    /// <summary>Transfers the user set up at the bank; null until a plan is confirmed.</summary>
+    public BudgetConfirmedPlanDto? ConfirmedPlan { get; set; }
+}
+
+public static class BudgetPlanSmoothing
+{
+    public const string Pattern = "^(top-up|raise)$";
+}
+
+public class BudgetPlanSettingsDto
+{
+    [Range(0, int.MaxValue)]
+    public int EssentialsCushionCents { get; set; }
+
+    [Range(0, int.MaxValue)]
+    public int AutopayCushionCents { get; set; }
+
+    [Range(0, int.MaxValue)]
+    public int PersonalCushionCents { get; set; }
+
+    [RegularExpression(BudgetPlanSmoothing.Pattern)]
+    public string Smoothing { get; set; } = "top-up";
+}
+
+public class BudgetPersonTransferDto
+{
+    [Required]
+    [MaxLength(64)]
+    public string PersonId { get; set; } = string.Empty;
+
+    [Range(0, int.MaxValue)]
+    public int EssentialsPerPaycheckCents { get; set; }
+
+    [Range(0, int.MaxValue)]
+    public int AutopayPerPaycheckCents { get; set; }
+}
+
+public class BudgetConfirmedPlanDto
+{
+    [Required]
+    [RegularExpression(BudgetRecurrence.DatePattern)]
+    public string ConfirmedISO { get; set; } = string.Empty;
+
+    [RegularExpression(BudgetPlanSmoothing.Pattern)]
+    public string Smoothing { get; set; } = "top-up";
+
+    [MaxLength(200)]
+    public List<BudgetPersonTransferDto> Transfers { get; set; } = [];
 }
 
 /// <summary>Request body for PUT /api/budget.</summary>

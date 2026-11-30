@@ -44,7 +44,7 @@ public static class BudgetAssistantContext
             request.History.Sum(message => message.Content.Length) > 64000)
             return "Use user/assistant history of at most 8,000 characters per turn and 64,000 combined.";
         var budget = request.Budget;
-        if (budget.People.Any(person => person is null || person.Schedule is null || person.Schedule.Any(entry => entry is null)) ||
+        if (budget.People.Any(person => person is null || person.PayPeriods is null || person.PayPeriods.Any(period => period is null || period.PayDays is null)) ||
             budget.Bills.Any(item => item is null) || budget.Debts.Any(item => item is null) ||
             budget.Overrides.Any(item => item is null) || budget.OneOffs.Any(item => item is null) ||
             budget.PersonalExpenses.Any(item => item is null))
