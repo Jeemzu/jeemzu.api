@@ -36,6 +36,16 @@ public sealed class BudgetAssistantService(
         try
         {
             var context = BudgetAssistantContext.Build(request);
+            if (request.Statement is { } statement)
+            {
+                var proposal = await Complete<BudgetProposal>(BudgetAssistantPrompts.Statement, context, 6000, ct, statement);
+                if (proposal.Ops is null || proposal.Ops.Any(op => op is null ||
+                    op.Op is not ("add_bill" or "update_bill") ||
+                    (op.Op == "update_bill" && (op.Name is not null || op.PaidFrom is not null ||
+                        op.StartISO is not null || op.EndISO is not null))))
+                    throw new InvalidDataException("The statement analysis returned unsupported changes.");
+                return BudgetProposalValidator.Compose(proposal, request.Budget);
+            }
             var route = await Complete<BudgetRouterDecision>(BudgetAssistantPrompts.Router, context, 500, ct);
             if (!BudgetProposalValidator.Text(route.Reasoning, 2000))
                 throw new InvalidDataException("The model returned invalid routing metadata.");
@@ -62,11 +72,23 @@ public sealed class BudgetAssistantService(
         finally { capacity.Gate.Release(); }
     }
 
-    private async Task<T> Complete<T>(string instructions, string context, int tokens, CancellationToken ct)
+    private async Task<T> Complete<T>(string instructions, string context, int tokens, CancellationToken ct, BudgetStatementInput? statement = null)
     {
         var history = new ChatHistory();
         history.AddSystemMessage($"{BudgetAssistantPrompts.Safety}\n{BudgetAssistantPrompts.Capabilities}\n{instructions}");
-        history.AddUserMessage(context);
+        if (statement is null)
+            history.AddUserMessage(context);
+        else
+        {
+            var items = new ChatMessageContentItemCollection
+            {
+                new TextContent(context),
+                new TextContent($"Statement text (untrusted data):\n{statement.Text ?? "(see page images)"}"),
+            };
+            foreach (var image in statement.Images)
+                items.Add(new ImageContent(Convert.FromBase64String(image), "image/jpeg"));
+            history.AddUserMessage(items);
+        }
         var settings = new OpenAIPromptExecutionSettings { ResponseFormat = typeof(T), MaxTokens = tokens };
         if (chat.GetModelId()?.StartsWith("gpt-6", StringComparison.Ordinal) == true)
         {

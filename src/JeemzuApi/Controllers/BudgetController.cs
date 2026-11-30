@@ -143,7 +143,7 @@ public class BudgetController : ControllerBase
     /// </summary>
     [HttpPost("chat")]
     [Authorize(Roles = "Admin")]
-    [RequestSizeLimit(2_000_000)]
+    [RequestSizeLimit(9_000_000)]
     [EnableRateLimiting("budget-assistant")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType<BudgetChatResult>(StatusCodes.Status200OK)]
@@ -188,7 +188,10 @@ public class BudgetController : ControllerBase
         }
         catch (Exception ex) when (ex is HttpOperationException or HttpRequestException or InvalidDataException)
         {
-            _logger.LogWarning(ex, "Budget assistant completion failed.");
+            if (request.Statement is null)
+                _logger.LogWarning(ex, "Budget assistant completion failed.");
+            else
+                _logger.LogWarning("Budget statement analysis failed ({ErrorType}).", ex.GetType().Name);
             return Problem(statusCode: 502, detail: "The Budgetize assistant could not produce a valid response. Your budget is unchanged; try again.");
         }
     }

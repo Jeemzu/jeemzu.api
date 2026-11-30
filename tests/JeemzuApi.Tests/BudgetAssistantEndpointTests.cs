@@ -164,6 +164,16 @@ public sealed class BudgetAssistantEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task RejectsInvalidStatementBeforeProvider()
+    {
+        var request = BudgetAssistantServiceTests.Request();
+        request.Statement = new() { Images = ["not-base64"] };
+        using var client = Client();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/budget/chat", request)).StatusCode);
+        Assert.Equal(0, _assistant.Calls);
+    }
+
+    [Fact]
     public async Task OpenApiDescribesNativeTypedWireContract()
     {
         using var client = Client(null);

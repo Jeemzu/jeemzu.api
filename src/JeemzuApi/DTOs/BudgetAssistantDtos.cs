@@ -64,3 +64,10 @@ public sealed record BudgetCapabilityGapResponse(string Request, string Reason, 
 /// <summary>Budget assistant answer and optional proposal or capability gap.</summary>
 public sealed record BudgetChatResult(
     string Answer, string Intent, BudgetProposal? Proposal, BudgetCapabilityGapResponse? CapabilityGap);
+
+/// <summary>Statement contents prepared in the browser for one analysis request.</summary>
+public sealed record BudgetStatementInput
+{
+    public string? Text { get; init; }
+    public string[] Images { get; init; } = [];
+}

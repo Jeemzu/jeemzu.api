@@ -595,6 +595,9 @@ public class BudgetSnapshotResponse
 /// <summary>Request body for POST /api/budget/chat.</summary>
 public class BudgetChatRequest
 {
+    /// <summary>Optional statement data, used only for this analysis request.</summary>
+    public BudgetStatementInput? Statement { get; set; }
+
     [Required]
     [MinLength(1)]
     [MaxLength(2000)]

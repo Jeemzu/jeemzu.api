@@ -41,3 +41,30 @@ POST {{baseUrl}}/api/budget/chat
 Content-Type: application/json
 
 {}
+
+### Analyze synthetic statement transactions; no statement or budget is saved.
+POST {{baseUrl}}/api/budget/chat
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "question": "Analyze my statements for recurring bills.",
+  "history": [],
+  "today": "2026-10-01",
+  "strategy": "minimum",
+  "budget": {
+    "people": [],
+    "bills": [
+      { "id": "internet", "name": "Internet", "amountCents": 5000, "dueDay": 10, "paidFrom": "shared", "frequency": "monthly" }
+    ],
+    "debts": [],
+    "overrides": [],
+    "oneOffs": [],
+    "personalExpenses": []
+  },
+  "projection": { "people": [], "weeks": [] },
+  "statement": {
+    "text": "Date,Description,Amount\n2026-07-12,Internet provider,-55.00\n2026-08-12,Internet provider,-55.00\n2026-09-12,Internet provider,-55.00",
+    "images": []
+  }
+}

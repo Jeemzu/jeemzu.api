@@ -149,6 +149,58 @@ public sealed class BudgetAssistantServiceTests
     }
 
     [Fact]
+    public async Task StatementUsesMultimodalPlannerAndOnlyReturnsBillChanges()
+    {
+        using var handler = new WireHandler([
+            JsonSerializer.Serialize(new BudgetProposal("Update rent.", [new()
+            {
+                Op = "update_bill", Rationale = "Two monthly payments.", TargetId = "rent",
+                AmountCents = 125000, DueDay = 3,
+            }]), Json),
+        ]);
+        using var http = new HttpClient(handler);
+        using var capacity = new BudgetAssistantCapacity();
+        var request = Request();
+        request.Statement = new() { Text = "Synthetic transactions", Images = ["/9j/"] };
+        Assert.Null(BudgetAssistantContext.Validate(request));
+        var result = await Service(http, capacity).ChatAsync(request, CancellationToken.None);
+        Assert.Single(result.Proposal!.Ops);
+        Assert.Single(handler.Requests);
+        using var wire = JsonDocument.Parse(handler.Requests[0].Body);
+        var content = wire.RootElement.GetProperty("messages")[1].GetProperty("content");
+        Assert.Contains("Synthetic transactions", content.GetRawText());
+        Assert.Contains("data:image/jpeg;base64,/9j/", content.GetRawText());
+    }
+
+    [Fact]
+    public async Task StatementRejectsUnrelatedOperations()
+    {
+        using var handler = new WireHandler([
+            JsonSerializer.Serialize(new BudgetProposal("Delete rent.", [new()
+            {
+                Op = "remove_bill", Rationale = "Not allowed.", TargetId = "rent",
+            }]), Json),
+        ]);
+        using var http = new HttpClient(handler);
+        using var capacity = new BudgetAssistantCapacity();
+        var request = Request();
+        request.Statement = new() { Text = "Synthetic transactions" };
+        await Assert.ThrowsAsync<InvalidDataException>(() => Service(http, capacity).ChatAsync(request, CancellationToken.None));
+    }
+
+    [Fact]
+    public void RejectsInvalidStatementInput()
+    {
+        var request = Request();
+        request.Statement = new() { Images = ["not-base64"] };
+        Assert.NotNull(BudgetAssistantContext.Validate(request));
+        request.Statement = new() { Text = new string('x', 100001) };
+        Assert.NotNull(BudgetAssistantContext.Validate(request));
+        request.Statement = new() { Images = Enumerable.Repeat("/9j/", 13).ToArray() };
+        Assert.NotNull(BudgetAssistantContext.Validate(request));
+    }
+
+    [Fact]
     public async Task SharedOpenAiKeyAndModelAreUsed()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

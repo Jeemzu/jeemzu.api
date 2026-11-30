@@ -33,6 +33,12 @@ Username and password remain the sign-in credentials. Registration also collects
 
 ## Endpoints
 
+Budget assistant chat accepts an optional `statement` object containing `text` and
+base64 JPEG `images` prepared by the browser. The admin-only endpoint sends these
+contents to the configured OpenAI model for a reviewable bill proposal; it does
+not save the statement. A request permits at most 100,000 text characters, 12
+images totaling 6 MB, and 9 MB overall. Provider retention policies apply.
+
 ### Private Admin Files — `/api/admin/files`
 
 Requires an Admin JWT and an account that is still an admin in the database. All operations are scoped to that account; another account's file ID returns `404`.

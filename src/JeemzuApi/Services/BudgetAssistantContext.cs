@@ -14,6 +14,30 @@ public static class BudgetAssistantContext
 
     public static string? Validate(BudgetChatRequest request)
     {
+        if (request.Statement is { } statement)
+        {
+            if (statement.Images is null || statement.Images.Length > 12 ||
+                statement.Text?.Length > 100000 ||
+                (string.IsNullOrWhiteSpace(statement.Text) && statement.Images.Length == 0))
+                return "Provide statement text or up to 12 PDF pages, within the size limits.";
+            var totalBytes = 0;
+            foreach (var image in statement.Images)
+            {
+                if (string.IsNullOrEmpty(image) || image.Length > 8_000_000)
+                    return "A statement page is invalid or too large.";
+                try
+                {
+                    var bytes = Convert.FromBase64String(image);
+                    totalBytes += bytes.Length;
+                    if (bytes.Length < 3 || bytes[0] != 0xff || bytes[1] != 0xd8 || bytes[2] != 0xff || totalBytes > 6_000_000)
+                        return "Statement pages must be JPEG images within the size limit.";
+                }
+                catch (FormatException)
+                {
+                    return "A statement page is not valid base64.";
+                }
+            }
+        }
         if (!IsDate(request.Today)) return "Today must be a real yyyy-mm-dd calendar date.";
         if (request.History is null || request.History.Any(message => message is null ||
             message.Role is not ("user" or "assistant") || string.IsNullOrWhiteSpace(message.Content) || message.Content.Length > 8000) ||
