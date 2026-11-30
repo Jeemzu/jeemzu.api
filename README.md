@@ -9,7 +9,7 @@ ASP.NET Core 8 Web API — backend for [jeemzu.me](https://jeemzu.me). Handles a
 | Framework        | ASP.NET Core 8 (controller-based)                                    |
 | ORM              | Entity Framework Core 8 (Npgsql)                                     |
 | Database         | PostgreSQL 16 + pgvector (HNSW cosine index)                         |
-| AI/LLM           | Semantic Kernel 1.77 — GPT-6 Luna + text-embedding-3-small          |
+| AI/LLM           | Semantic Kernel 1.77 — GPT-6 Luna + text-embedding-3-small           |
 | Auth             | JWT Bearer (HMAC-SHA256, 60 min) + httpOnly refresh cookie (30 days) |
 | Password hashing | BCrypt (work factor 12)                                              |
 | API docs         | Swagger/OpenAPI (Swashbuckle)                                        |
@@ -21,13 +21,13 @@ ASP.NET Core 8 Web API — backend for [jeemzu.me](https://jeemzu.me). Handles a
 
 ## Third-Party Services
 
-| Service           | Responsibility                                                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Render            | Hosts the ASP.NET Core API at `api.jeemzu.me` and managed PostgreSQL, defined in `render.yaml`. |
-| Render PostgreSQL | Production database for users, refresh tokens, budgets, and knowledge chunks. The `vector` extension supports semantic search over knowledge embeddings.                                     |
-| OpenAI            | Supplies completions and embeddings to .NET through one shared API key. |
-| Resend            | Email provider used by `POST /api/contact` and by account email verification / password reset when `Resend:ApiKey` is configured.                                                                    |
-| GitHub Actions    | Dispatches `api-types-update` to the frontend repo so it regenerates OpenAPI types. Render handles building and deploying, so CI does not build images.                                              |
+| Service           | Responsibility                                                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Render            | Hosts the ASP.NET Core API at `api.jeemzu.me` and managed PostgreSQL, defined in `render.yaml`.                                                          |
+| Render PostgreSQL | Production database for users, refresh tokens, budgets, and knowledge chunks. The `vector` extension supports semantic search over knowledge embeddings. |
+| OpenAI            | Supplies completions and embeddings to .NET through one shared API key.                                                                                  |
+| Resend            | Email provider used by `POST /api/contact` and by account email verification / password reset when `Resend:ApiKey` is configured.                        |
+| GitHub Actions    | Dispatches `api-types-update` to the frontend repo so it regenerates OpenAPI types. Render handles building and deploying, so CI does not build images.  |
 
 All AI workflows run inside the .NET API; the browser never receives provider keys.
 
@@ -73,7 +73,7 @@ No database migration is needed.
 | `POST` | `/api/users/register`   | None   | Creates account → `201 TokenResponse` (sets refresh cookie) |
 | `POST` | `/api/users/login`      | None   | Authenticates → `TokenResponse` (sets refresh cookie)       |
 | `POST` | `/api/users`            | Bearer | Updates account preferences → `UserResponse`                |
-| `GET`  | `/api/users/{username}` | None   | User profile                                                 |
+| `GET`  | `/api/users/{username}` | None   | User profile                                                |
 
 The `RemoveGameScores` migration drops the old scores table and leaderboard preference and deletes the obsolete `site_games` knowledge chunk on API startup. Back up the database before deployment; rolling back the migration does not restore deleted data.
 After deploying, re-ingest the knowledge base to refresh the existing project descriptions; ingestion requests embeddings from the provider.
@@ -94,12 +94,12 @@ After deploying, re-ingest the knowledge base to refresh the existing project de
 
 ### Private Admin Files — `/api/admin/files`
 
-| Method | Path                    | Auth  | Description |
-| ------ | ----------------------- | ----- | ----------- |
-| `GET` | `/api/admin/files` | Admin | List only the caller's file metadata |
-| `POST` | `/api/admin/files` | Admin | Upload multipart field `file`, any file type, up to 25 MB |
-| `GET` | `/api/admin/files/{id}` | Admin | Download an owned file as an attachment |
-| `DELETE` | `/api/admin/files/{id}` | Admin | Delete an owned file |
+| Method   | Path                    | Auth  | Description                                               |
+| -------- | ----------------------- | ----- | --------------------------------------------------------- |
+| `GET`    | `/api/admin/files`      | Admin | List only the caller's file metadata                      |
+| `POST`   | `/api/admin/files`      | Admin | Upload multipart field `file`, any file type, up to 25 MB |
+| `GET`    | `/api/admin/files/{id}` | Admin | Download an owned file as an attachment                   |
+| `DELETE` | `/api/admin/files/{id}` | Admin | Delete an owned file                                      |
 
 Files are stored as PostgreSQL `bytea` in `StoredFiles`; the `AddStoredFiles` migration is applied on API startup. No Render disk or new environment variables are needed. Deploy the API before the frontend file panel.
 
