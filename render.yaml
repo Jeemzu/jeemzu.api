@@ -1,7 +1,7 @@
 # Render Blueprint — https://render.com/docs/blueprint-spec
 #
-# Every secret is `sync: false`: Render prompts for the value once and stores it in the
-# dashboard, so nothing sensitive is ever committed. Both repos are public.
+# Secrets use `sync: false`: Render prompts when the resource is first created and
+# stores values in the dashboard. Both repos are public.
 #
 # The API and database must share one region for private-network connectivity.
 
@@ -63,15 +63,4 @@ services:
       - key: Resend__ApiKey
         sync: false
       - key: Resend__From
-        sync: false
-      - key: Resend__AccountFrom
-        sync: false
-
-      # One-time bootstrap of the owner's admin account. The seeder no-ops once the user
-      # exists, so these can be cleared after the temporary password has been rotated.
-      - key: Seed__AdminUsername
-        sync: false
-      - key: Seed__AdminEmail
-        sync: false
-      - key: Seed__AdminPassword
         sync: false

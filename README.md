@@ -322,9 +322,9 @@ Service env vars:
 - `BudgetAssistant__Model` — Budgetize model (default `gpt-6-luna`)
 - `OpenAI__EmbeddingModel` — embedding model for RAG (default `text-embedding-3-small`)
 - `InternalApiKey` — protects knowledge search; without it, that endpoint does not require a key
-- `Resend__ApiKey`, `Resend__From`, `Resend__AccountFrom` — contact, account, and Budgetize alert email; use senders from a verified Resend domain
+- `Resend__ApiKey`, `Resend__From` — contact, account, and Budgetize alert email; use a sender from a verified Resend domain. Optionally set `Resend__AccountFrom` to use a different account and alert sender.
 - `Frontend__BaseUrl` — base URL used to build verification and reset links
-- `Seed__AdminUsername`, `Seed__AdminEmail`, `Seed__AdminPassword` — one-time admin bootstrap
+- `Seed__AdminUsername`, `Seed__AdminEmail`, `Seed__AdminPassword` — optional one-time admin bootstrap; set manually for a new database, then remove after rotating the temporary password
 - `PORT=8080`
 - `ASPNETCORE_ENVIRONMENT=Production`
 
