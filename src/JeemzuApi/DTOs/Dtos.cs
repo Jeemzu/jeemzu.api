@@ -382,6 +382,11 @@ public class BudgetBillDto
     /// <summary>Frontend section assignment only; subscriptions are budgeted and stored as bills.</summary>
     public bool IsSubscription { get; set; }
 
+    /// <summary>Lowercase spending category (for example "internet"); only one active bill per category unless confirmed.</summary>
+    [MaxLength(60)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Category { get; set; }
+
     [Range(0, int.MaxValue)]
     public int AmountCents { get; set; }
 
@@ -613,6 +618,144 @@ public class BudgetDataDto
 
     /// <summary>Transfers the user set up at the bank; null until a plan is confirmed.</summary>
     public BudgetConfirmedPlanDto? ConfirmedPlan { get; set; }
+
+    /// <summary>Dated life changes (job, move, cancellations) used to explain statement history.</summary>
+    [MaxLength(500)]
+    public List<BudgetLifeEventDto> LifeEvents { get; set; } = [];
+
+    /// <summary>Outcome of the last statement history replay; null when setup never came from statements.</summary>
+    public BudgetSetupReviewDto? SetupReview { get; set; }
+
+    [MaxLength(60)]
+    public List<BudgetCheckInDto> CheckIns { get; set; } = [];
+
+    /// <summary>Action-only email alerts; disabled until explicitly enabled.</summary>
+    public bool ActionAlertsEnabled { get; set; }
+
+    [RegularExpression(BudgetRecurrence.DatePattern)]
+    public string? ActionAlertsEnabledOnISO { get; set; }
+}
+
+public static class BudgetLifeEventKind
+{
+    public const string Pattern = "^(job_start|job_end|move|bill_start|bill_end|income_change|other)$";
+}
+
+public class BudgetLifeEventDto
+{
+    [Required]
+    [MaxLength(64)]
+    public string Id { get; set; } = string.Empty;
+
+    [Required]
+    [RegularExpression(BudgetRecurrence.DatePattern)]
+    public string DateISO { get; set; } = string.Empty;
+
+    [Required]
+    [RegularExpression(BudgetLifeEventKind.Pattern)]
+    public string Kind { get; set; } = "other";
+
+    [Required]
+    [MaxLength(500)]
+    public string Note { get; set; } = string.Empty;
+
+    [MaxLength(64)]
+    public string? PersonId { get; set; }
+}
+
+public class BudgetSetupReviewDto
+{
+    /// <summary>"pending" until the replay passes or the user accepts the differences.</summary>
+    [Required]
+    [RegularExpression("^(pending|passed|accepted)$")]
+    public string State { get; set; } = "pending";
+
+    [Required]
+    [RegularExpression(BudgetRecurrence.DatePattern)]
+    public string CheckedISO { get; set; } = string.Empty;
+
+    /// <summary>Absolute replay difference across the checked months.</summary>
+    [Range(0, int.MaxValue)]
+    public int DriftCents { get; set; }
+}
+
+public class BudgetCheckInDto
+{
+    [Required, MaxLength(64)]
+    public string Id { get; set; } = string.Empty;
+
+    [Required, RegularExpression(BudgetRecurrence.DatePattern)]
+    public string CheckedISO { get; set; } = string.Empty;
+
+    public int EssentialsBalanceCents { get; set; }
+    public int AutopayBalanceCents { get; set; }
+    public int ForecastEssentialsBalanceCents { get; set; }
+    public int ForecastAutopayBalanceCents { get; set; }
+
+    [Range(0, int.MaxValue)]
+    public int DriftCents { get; set; }
+
+    [MaxLength(200)]
+    public List<BudgetCheckInPersonDto> People { get; set; } = [];
+}
+
+public class BudgetCheckInPersonDto
+{
+    [Required, MaxLength(64)]
+    public string PersonId { get; set; } = string.Empty;
+
+    [Required, MaxLength(200)]
+    public string PersonName { get; set; } = string.Empty;
+
+    public int ActualBalanceCents { get; set; }
+    public int ForecastBalanceCents { get; set; }
+}
+
+public class BudgetForecastRequest
+{
+    [Required]
+    public BudgetDataDto Budget { get; set; } = new();
+
+    [Required, RegularExpression(BudgetRecurrence.DatePattern)]
+    public string Today { get; set; } = string.Empty;
+}
+
+public class BudgetForecastResponse
+{
+    public string StartISO { get; set; } = string.Empty;
+    public string EndISO { get; set; } = string.Empty;
+    public List<BudgetForecastTransferDto> RecommendedTransfers { get; set; } = [];
+    public List<BudgetForecastTransferDto> ActiveTransfers { get; set; } = [];
+    public List<BudgetForecastDayDto> Days { get; set; } = [];
+}
+
+public class BudgetForecastTransferDto
+{
+    public string PersonId { get; set; } = string.Empty;
+    public int EssentialsPerPaycheckCents { get; set; }
+    public int AutopayPerPaycheckCents { get; set; }
+}
+
+public class BudgetForecastDayDto
+{
+    public string DateISO { get; set; } = string.Empty;
+    public int EssentialsDepositCents { get; set; }
+    public int EssentialsOutflowCents { get; set; }
+    public int EssentialsBalanceCents { get; set; }
+    public int EssentialsPreDepositBalanceCents { get; set; }
+    public int AutopayDepositCents { get; set; }
+    public int AutopayOutflowCents { get; set; }
+    public int AutopayBalanceCents { get; set; }
+    public int AutopayPreDepositBalanceCents { get; set; }
+    public List<BudgetForecastPersonDayDto> People { get; set; } = [];
+}
+
+public class BudgetForecastPersonDayDto
+{
+    public string PersonId { get; set; } = string.Empty;
+    public int DepositCents { get; set; }
+    public int OutflowCents { get; set; }
+    public int BalanceCents { get; set; }
 }
 
 public static class BudgetPlanSmoothing
@@ -687,9 +830,6 @@ public class BudgetSnapshotResponse
 /// <summary>Request body for POST /api/budget/chat.</summary>
 public class BudgetChatRequest
 {
-    /// <summary>Optional statement data, used only for this analysis request.</summary>
-    public BudgetStatementInput? Statement { get; set; }
-
     [Required]
     [MinLength(1)]
     [MaxLength(2000)]

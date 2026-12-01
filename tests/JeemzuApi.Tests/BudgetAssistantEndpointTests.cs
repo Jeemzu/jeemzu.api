@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Threading.RateLimiting;
 using JeemzuApi.Controllers;
 using JeemzuApi.Data;
 using JeemzuApi.DTOs;
@@ -46,13 +45,6 @@ public sealed class BudgetAssistantEndpointTests : IDisposable
                 services.AddSwaggerGen();
                 services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, Identity>("test", _ => { });
                 services.AddAuthorization();
-                services.AddRateLimiter(options =>
-                {
-                    options.RejectionStatusCode = 429;
-                    options.AddPolicy("budget-assistant", context => RateLimitPartition.GetFixedWindowLimiter(
-                        context.User.Identity?.Name ?? "anonymous",
-                        _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(5) }));
-                });
             })
             .Configure(app =>
             {
@@ -60,7 +52,6 @@ public sealed class BudgetAssistantEndpointTests : IDisposable
                 app.UseRouting();
                 app.UseAuthentication();
                 app.UseAuthorization();
-                app.UseRateLimiter();
                 app.UseEndpoints(endpoints => endpoints.MapControllers());
             }));
     }
@@ -100,27 +91,75 @@ public sealed class BudgetAssistantEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task ReturnsUncachedProposalWithoutWritingAndRateLimitsByAccount()
+    public async Task ReturnsUncachedResultsWithoutWritingOrRateLimiting()
     {
         using var client = Client();
-        for (var index = 0; index < 12; index++)
+        for (var index = 0; index < 15; index++)
         {
             var response = await client.PostAsJsonAsync("/api/budget/chat", BudgetAssistantServiceTests.Request());
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
         }
-        Assert.Equal(HttpStatusCode.TooManyRequests,
-            (await client.PostAsJsonAsync("/api/budget/chat", BudgetAssistantServiceTests.Request())).StatusCode);
-        using var other = Client("other-designer");
-        Assert.Equal(HttpStatusCode.OK,
-            (await other.PostAsJsonAsync("/api/budget/chat", BudgetAssistantServiceTests.Request())).StatusCode);
-        Assert.Equal(13, _assistant.Calls);
-        Assert.Equal(13, _users.Queries);
+        Assert.Equal(15, _assistant.Calls);
+        Assert.Equal(15, _users.Queries);
+    }
+
+    [Theory]
+    [InlineData("/api/budget/timeline")]
+    [InlineData("/api/budget/statements/label")]
+    [InlineData("/api/budget/proposal/validate")]
+    public async Task NewAssistantEndpointsAreAdminOnly(string path)
+    {
+        using var guest = Client(null);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsJsonAsync(path, new { })).StatusCode);
+        using var user = Client("regular-user", "User");
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.PostAsJsonAsync(path, new { })).StatusCode);
+        Assert.Equal(0, _assistant.Calls);
+    }
+
+    [Fact]
+    public async Task MissingKeyReturnsNotConfiguredFromEveryAiEndpoint()
+    {
+        _assistant.Failure = "missing-key";
+        using var client = Client();
+        var budget = BudgetAssistantServiceTests.Request().Budget;
+        var timeline = await client.PostAsJsonAsync("/api/budget/timeline", new BudgetTimelineRequest { Notes = "Moved in May.", Budget = budget, Today = "2026-10-01" });
+        var label = await client.PostAsJsonAsync("/api/budget/statements/label", new BudgetSeriesLabelRequest
+        {
+            Budget = budget, Today = "2026-10-01",
+            Series = [new() { Id = "s", Merchant = "X", FirstISO = "2026-01-01", LastISO = "2026-02-01", Count = 2 }],
+        });
+        foreach (var response in new[] { timeline, label })
+        {
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Contains("BudgetAssistant:OpenAIApiKey", await response.Content.ReadAsStringAsync());
+        }
+        Assert.Equal(2, _assistant.Calls);
+    }
+
+    [Fact]
+    public async Task ValidateProposalAppliesConflictRulesWithoutAi()
+    {
+        using var client = Client();
+        var budget = BudgetAssistantServiceTests.Request().Budget;
+        budget.Bills[0].Category = "rent";
+        var proposal = new BudgetProposal("Second rent.", [new()
+        {
+            Op = "add_bill", Rationale = "x", Name = "Other rent", AmountCents = 1, DueDay = 1, PaidFrom = "shared", Category = "rent",
+        }]);
+        var blocked = await (await client.PostAsJsonAsync("/api/budget/proposal/validate",
+            new BudgetProposalValidateRequest { Proposal = proposal, Budget = budget })).Content.ReadFromJsonAsync<BudgetProposalCheck>();
+        Assert.Null(blocked!.Proposal);
+        Assert.Single(blocked.Dropped);
+        proposal = proposal with { Ops = [proposal.Ops[0] with { ConfirmedConcurrent = true }] };
+        var confirmed = await (await client.PostAsJsonAsync("/api/budget/proposal/validate",
+            new BudgetProposalValidateRequest { Proposal = proposal, Budget = budget })).Content.ReadFromJsonAsync<BudgetProposalCheck>();
+        Assert.Single(confirmed!.Proposal!.Ops);
+        Assert.Equal(0, _assistant.Calls);
     }
 
     [Theory]
     [InlineData("missing-key", 503)]
-    [InlineData("busy", 429)]
     [InlineData("invalid-output", 502)]
     [InlineData("provider", 502)]
     [InlineData("timeout", 504)]
@@ -134,7 +173,7 @@ public sealed class BudgetAssistantEndpointTests : IDisposable
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var body = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("private provider details", body);
-        if (status == 503) Assert.Contains("OpenAI:ApiKey", body);
+        if (status == 503) Assert.Contains("BudgetAssistant:OpenAIApiKey", body);
     }
 
     [Theory]
@@ -164,12 +203,15 @@ public sealed class BudgetAssistantEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task RejectsInvalidStatementBeforeProvider()
+    public async Task RejectsInvalidSeriesBeforeProvider()
     {
-        var request = BudgetAssistantServiceTests.Request();
-        request.Statement = new() { Images = ["not-base64"] };
         using var client = Client();
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/budget/chat", request)).StatusCode);
+        var request = new BudgetSeriesLabelRequest
+        {
+            Budget = BudgetAssistantServiceTests.Request().Budget, Today = "2026-10-01",
+            Series = [new() { Id = "s", Merchant = "X", FirstISO = "2026-03-01", LastISO = "2026-02-01", Count = 2 }],
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/budget/statements/label", request)).StatusCode);
         Assert.Equal(0, _assistant.Calls);
     }
 
@@ -199,16 +241,24 @@ public sealed class BudgetAssistantEndpointTests : IDisposable
     {
         public int Calls { get; private set; }
         public string? Failure { get; set; }
-        public Task<BudgetChatResult> ChatAsync(BudgetChatRequest request, CancellationToken ct)
+        public Task<BudgetChatResult> ChatAsync(Guid userId, BudgetChatRequest request, CancellationToken ct) =>
+            Run(ct, new BudgetChatResult("Your projection is unchanged.", "question", null, null));
+
+        public Task<BudgetTimelineResult> TimelineAsync(Guid userId, BudgetTimelineRequest request, CancellationToken ct) =>
+            Run(ct, new BudgetTimelineResult([], []));
+
+        public Task<BudgetSeriesLabelResult> LabelSeriesAsync(Guid userId, BudgetSeriesLabelRequest request, CancellationToken ct) =>
+            Run(ct, new BudgetSeriesLabelResult([], []));
+
+        private Task<T> Run<T>(CancellationToken ct, T result)
         {
             Calls++;
             Assert.True(ct.CanBeCanceled);
             if (Failure == "missing-key") throw new BudgetAssistantUnavailableException();
-            if (Failure == "busy") throw new BudgetAssistantBusyException();
             if (Failure == "invalid-output") throw new InvalidDataException("private provider details");
             if (Failure == "provider") throw new HttpRequestException("private provider details");
             if (Failure == "timeout") throw new OperationCanceledException();
-            return Task.FromResult(new BudgetChatResult("Your projection is unchanged.", "question", null, null));
+            return Task.FromResult(result);
         }
     }
 

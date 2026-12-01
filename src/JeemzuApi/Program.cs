@@ -74,20 +74,12 @@ builder.Services.AddResend(options =>
     options.ApiToken = builder.Configuration["Resend:ApiKey"] ?? string.Empty;
 });
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddHostedService<BudgetActionAlertWorker>();
 
 // Throttle account recovery endpoints so password guesses and reset emails can't be ground through.
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
-    options.AddPolicy("budget-assistant", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.User.Identity?.Name ?? "anonymous",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 12,
-            Window = TimeSpan.FromMinutes(5),
-            QueueLimit = 0,
-        }));
 
     // Signed-in actions partition by username, so one user can never throttle another.
     options.AddPolicy("account-user", context => RateLimitPartition.GetFixedWindowLimiter(
@@ -110,6 +102,7 @@ builder.Services.AddRateLimiter(options =>
         }));
 });
 
+// Budgetize AI uses its own BudgetAssistant:OpenAIApiKey/Model; a missing key returns 503 from its endpoints.
 builder.Services.AddBudgetAssistant(builder.Configuration);
 
 // ── Semantic Kernel + OpenAI ─────────────────────────────────────────────────

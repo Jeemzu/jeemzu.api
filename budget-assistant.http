@@ -42,29 +42,49 @@ Content-Type: application/json
 
 {}
 
-### Analyze synthetic statement transactions; no statement or budget is saved.
-POST {{baseUrl}}/api/budget/chat
+### Label code-detected statement series (synthetic, already redacted); nothing is saved.
+POST {{baseUrl}}/api/budget/statements/label
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "question": "Analyze my statements for recurring bills.",
-  "history": [],
   "today": "2026-10-01",
-  "strategy": "minimum",
   "budget": {
     "people": [],
     "bills": [
-      { "id": "internet", "name": "Internet", "amountCents": 5000, "dueDay": 10, "paidFrom": "shared", "frequency": "monthly" }
+      { "id": "internet", "name": "Internet", "amountCents": 5000, "dueDay": 10, "paidFrom": "shared", "frequency": "monthly", "category": "internet" }
     ],
     "debts": [],
     "overrides": [],
     "oneOffs": [],
-    "personalExpenses": []
+    "personalExpenses": [],
+    "lifeEvents": [{ "id": "ev1", "dateISO": "2026-08-01", "kind": "move", "note": "Moved apartments.", "personId": null }]
   },
-  "projection": { "people": [], "weeks": [] },
-  "statement": {
-    "text": "Date,Description,Amount\n2026-07-12,Internet provider,-55.00\n2026-08-12,Internet provider,-55.00\n2026-09-12,Internet provider,-55.00",
-    "images": []
+  "series": [
+    { "id": "s1", "merchant": "INTERNET PROVIDER", "direction": "debit", "cadence": "monthly", "typicalCents": 5500,
+      "firstISO": "2026-07-12", "lastISO": "2026-09-12", "count": 3, "status": "active", "amountChanges": [] }
+  ]
+}
+
+### Validate a browser-built proposal deterministically (no AI).
+POST {{baseUrl}}/api/budget/proposal/validate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "proposal": {
+    "summary": "Replace internet provider.",
+    "ops": [
+      { "op": "update_bill", "rationale": "Old provider ended.", "targetId": "internet", "endISO": "2026-08-31" },
+      { "op": "add_bill", "rationale": "New provider.", "name": "Fiber", "amountCents": 6000, "dueDay": 12,
+        "paidFrom": "shared", "category": "internet", "startISO": "2026-09-01" }
+    ]
+  },
+  "budget": {
+    "people": [],
+    "bills": [
+      { "id": "internet", "name": "Internet", "amountCents": 5000, "dueDay": 10, "paidFrom": "shared", "frequency": "monthly", "category": "internet" }
+    ],
+    "debts": [], "overrides": [], "oneOffs": [], "personalExpenses": [], "lifeEvents": []
   }
 }

@@ -25,7 +25,7 @@ ASP.NET Core 8 Web API — backend for [jeemzu.me](https://jeemzu.me). Handles a
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Render            | Hosts the ASP.NET Core API at `api.jeemzu.me` and managed PostgreSQL, defined in `render.yaml`.                                                          |
 | Render PostgreSQL | Production database for users, refresh tokens, budgets, and knowledge chunks. The `vector` extension supports semantic search over knowledge embeddings. |
-| OpenAI            | Supplies completions and embeddings to .NET through one shared API key.                                                                                  |
+| OpenAI            | Supplies completions and embeddings. Site chat uses `OpenAI:ApiKey`; Budgetize uses its own `BudgetAssistant:OpenAIApiKey`.                              |
 | Resend            | Email provider used by `POST /api/contact` and by account email verification / password reset when `Resend:ApiKey` is configured.                        |
 | GitHub Actions    | Dispatches `api-types-update` to the frontend repo so it regenerates OpenAPI types. Render handles building and deploying, so CI does not build images.  |
 
@@ -125,14 +125,25 @@ Files are stored as PostgreSQL `bytea` in `StoredFiles`; the `AddStoredFiles` mi
 ## Budgetize Assistant (.NET)
 
 - `POST /api/budget/chat` is admin-only and stateless: the browser sends its current unsaved budget and authoritative projection. Both the token and current database role must be Admin, so demotion blocks existing tokens immediately.
-- Semantic Kernel runs router → analyst, planner or capability-gap reporter → deterministic proposal validation. Every request makes at most two model calls; all stages use GPT-6 Luna.
-- Budgetize and profile chat both use `OpenAI:Model` (default `gpt-6-luna`). Embeddings use the compatible `OpenAI:EmbeddingModel` (default `text-embedding-3-small`).
-- All AI features use the same `OpenAI:ApiKey` locally or `OpenAI__ApiKey` on Render's **jeemzu-api** service.
-- The last six conversation turns and weekly projection (without duplicated daily ledgers) are included. Context is capped at 150,000 characters, output at 500 routing / 2,000 analysis / 6,000 planning / 1,500 gap tokens.
-- Only the existing 11 operations are supported. IDs, dates, recurrence, account ownership, cents and ranges are validated; rejected operations are explained. Nullable operation fields are omitted on the wire so partial updates cannot erase existing values.
-- Nothing is applied server-side. The existing browser projection preview and explicit Apply action remain authoritative; capability gaps still use `POST /api/budget/gaps`.
-- Limits: 12 requests/account/5 minutes, four concurrent workflows/process with no queue, 90-second deadline. Admin health reports local configuration only, not provider availability, without billed probes.
-- No Python runtime, agent service, Tavily integration or database migration is needed. The profile chatbot remains the separate .NET RAG workflow.
+- Semantic Kernel runs router → analyst, planner or capability-gap reporter → deterministic proposal validation. Every request makes at most two model calls.
+- Configuration (`BudgetAssistant` section):
+  - `BudgetAssistant:OpenAIApiKey` — Budgetize-only key. Locally: `dotnet user-secrets set "BudgetAssistant:OpenAIApiKey" "<key>"`; on Render: `BudgetAssistant__OpenAIApiKey`. Never commit it.
+  - `BudgetAssistant:Model` — default `gpt-6-luna`.
+  - `BudgetAssistant:MaxOutputTokens` — optional; omitted means no explicit output cap.
+- A missing key returns `503 Assistant not configured` from Budgetize AI endpoints. There is no fallback to `OpenAI:ApiKey`; site chat and startup are unaffected.
+- `IAiClientProvider` resolves the client per user. `OwnerAiClientProvider` uses the owner's key/model today; per-user keys can be added without changing services, prompts or validators.
+- Statement analysis is deterministic in the browser: CSV/XLSX (PDF text fallback) are parsed, redacted, and grouped into recurring series with cadence, amounts and status in code. The AI only labels series:
+  - `POST /api/budget/statements/label` — labels redacted series summaries (batched, validated in code).
+  - `POST /api/budget/timeline` — turns free-text notes into dated life-event drafts.
+  - `POST /api/budget/proposal/validate` — deterministic, no AI; applies conflict rules to a user-built proposal.
+- Proposal rules: one active bill per category unless the user sets `confirmedConcurrent` (the model cannot); pay periods per person cannot overlap, so changes use `end_pay_period` then `add_pay_period`.
+- IDs, dates, recurrence, account ownership, cents and ranges are validated; rejected operations are explained. Nullable operation fields are omitted on the wire so partial updates cannot erase existing values.
+- Nothing is applied server-side. The browser preview and explicit Apply action remain authoritative; capability gaps still use `POST /api/budget/gaps`.
+- No Budgetize-specific rate limit, concurrency gate or operation cap. Requests have a 90-second deadline (3 minutes for statement labeling). Admin health reports local configuration only, without billed probes.
+- `POST /api/budget/forecast` runs the deterministic 12-month funding and daily-balance engine on the server for the signed-in user's submitted budget. Monthly check-ins use the server forecast for authenticated accounts; guests use the browser engine.
+- Monthly check-ins and the explicit action-alert preference live in the versioned budget JSON. The daily hosted alert worker emails only verified account addresses with alerts enabled, and only for an upcoming cushion shortfall, a required transfer increase, or an overdue check-in. Alerts use the existing optional Resend configuration and are deduplicated per issue set and month.
+- `BudgetAlerts:Url` optionally overrides the link in action emails; the default is `https://jeemzu.me/budgetize?view=check-in`. Email alerts require `BudgetAlerts:Url` only when using a non-default host; no additional email key is used.
+- No Python runtime, agent service or Tavily integration is needed. `AddBudgetAlertDeliveries` adds the delivery-deduplication table; the profile chatbot remains the separate .NET RAG workflow.
 - Offline focused checks: `dotnet test tests\JeemzuApi.Tests\JeemzuApi.Tests.csproj -c Release --filter FullyQualifiedName~BudgetAssistant`.
 - Manual admin-authenticated request: [budget-assistant.http](budget-assistant.http). Requesting a proposal makes billed provider calls but does not apply or save changes.
 
@@ -153,6 +164,7 @@ Files are stored as PostgreSQL `bytea` in `StoredFiles`; the `AddStoredFiles` mi
 3. `AddStoredFiles` — private admin file storage
 4. `RemoveGameScores` — remove scores, leaderboard preference, and obsolete games knowledge
 5. `RemoveGddDocuments` — remove GDD account storage
+6. `AddBudgetAlertDeliveries` — deduplicate action-only Budgetize email alerts
 
 Migrations auto-apply on startup via `db.Database.Migrate()`.
 **Back up stored GDD documents before deployment:** `RemoveGddDocuments` permanently deletes them; rolling back recreates an empty table only.
@@ -218,6 +230,7 @@ dotnet user-secrets set "Jwt:Secret" "<256-bit-key>"
 dotnet user-secrets set "Jwt:Issuer" "jeemzu-api"
 dotnet user-secrets set "Jwt:Audience" "jeemzu-frontend"
 dotnet user-secrets set "OpenAI:ApiKey" "<your-key>"
+dotnet user-secrets set "BudgetAssistant:OpenAIApiKey" "<your-budgetize-key>"
 
 # Optional — required only to actually deliver verification / password reset emails
 dotnet user-secrets set "Resend:ApiKey" "<your-key>"
@@ -285,7 +298,7 @@ are never committed.
 
 #### Retiring the former agents service
 
-1. Sync the Blueprint and set **jeemzu-api**'s `OpenAI__ApiKey`. The shared `OpenAI__Model` is GPT-6 Luna; verify model access in the key's OpenAI project.
+1. Sync the Blueprint and set **jeemzu-api**'s `OpenAI__ApiKey` and `BudgetAssistant__OpenAIApiKey`. Verify model access in each key's OpenAI project.
 2. Deploy the API. Confirm Budgetize can answer a question and preview/apply a temporary override, and inspect local configuration at `/api/admin/health`.
 3. Manually delete the existing **jeemzu-agents** service in Render after verification. Removing it from the Blueprint does not delete a deployed resource or stop its billing.
 4. Remove stale `Agents__BaseUrl` from the API dashboard if retained. The retired service's `OPENAI_MODEL*`, `OPENAI_API_KEY`, `DOTNET_API_URL` and `TAVILY_API_KEY` no longer configure any current workflow. Revoke its provider credentials when no longer used elsewhere.
@@ -303,8 +316,10 @@ Service env vars:
 
 - `ConnectionStrings__DefaultConnection` — Npgsql keyword form; Render's `postgres://` URI will not parse
 - `Jwt__Secret`, `Jwt__Issuer`, `Jwt__Audience`
-- `OpenAI__ApiKey` — shared by all AI features
-- `OpenAI__Model` — shared by profile chat and Budgetize (default `gpt-6-luna`)
+- `OpenAI__ApiKey` — profile chat and embeddings
+- `OpenAI__Model` — profile chat (default `gpt-6-luna`)
+- `BudgetAssistant__OpenAIApiKey` — Budgetize assistant only (secret)
+- `BudgetAssistant__Model` — Budgetize model (default `gpt-6-luna`)
 - `OpenAI__EmbeddingModel` — embedding model for RAG (default `text-embedding-3-small`)
 - `Resend__ApiKey`, `Resend__AccountFrom` — account verification and password reset email
 - `Frontend__BaseUrl` — base URL used to build verification and reset links

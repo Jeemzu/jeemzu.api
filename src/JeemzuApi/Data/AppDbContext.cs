@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
     public DbSet<BudgetSnapshot> BudgetSnapshots => Set<BudgetSnapshot>();
+    public DbSet<BudgetAlertDelivery> BudgetAlertDeliveries => Set<BudgetAlertDelivery>();
     public DbSet<BudgetCapabilityGap> BudgetCapabilityGaps => Set<BudgetCapabilityGap>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
 
@@ -105,6 +106,18 @@ public class AppDbContext : DbContext
             entity.HasOne(b => b.User)
                   .WithMany()
                   .HasForeignKey(b => b.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BudgetAlertDelivery>(entity =>
+        {
+            entity.HasKey(alert => alert.Id);
+            entity.Property(alert => alert.Fingerprint).IsRequired().HasMaxLength(64);
+            entity.HasIndex(alert => new { alert.UserId, alert.Fingerprint }).IsUnique();
+            entity.HasIndex(alert => alert.SentAt);
+            entity.HasOne(alert => alert.User)
+                  .WithMany()
+                  .HasForeignKey(alert => alert.UserId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
 

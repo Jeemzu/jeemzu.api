@@ -60,6 +60,26 @@ public class EmailService : IEmailService
             "This link expires in 1 hour and can only be used once. If you didn't request it, you can ignore this email.",
             ct);
 
+    public async Task<bool> SendBudgetActionAlertAsync(
+        string to, string budgetUrl, IReadOnlyList<string> actions, CancellationToken ct = default)
+    {
+        if (!_configured) return false;
+        var safeActions = string.Join("", actions.Select(action => $"<li>{HttpUtility.HtmlEncode(action)}</li>"));
+        var message = new EmailMessage
+        {
+            From = _accountFrom,
+            Subject = "[jeemzu.me] Budgetize needs attention",
+            HtmlBody =
+                "<p>Your Budgetize plan has an action to review:</p>" +
+                $"<ul>{safeActions}</ul>" +
+                $"<p><a href=\"{HttpUtility.HtmlAttributeEncode(budgetUrl)}\">Open Budgetize</a></p>" +
+                "<p>Change email alerts in Budgetize Check-in settings.</p>",
+        };
+        message.To.Add(to);
+        var response = await _resend.EmailSendAsync(message, ct);
+        return response.Success;
+    }
+
     private async Task<bool> SendAccountEmailAsync(
         string to, string subject, string username, string intro,
         string action, string link, string footer, CancellationToken ct)

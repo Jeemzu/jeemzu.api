@@ -24,6 +24,33 @@ namespace JeemzuApi.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("JeemzuApi.Models.BudgetAlertDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SentAt");
+
+                    b.HasIndex("UserId", "Fingerprint")
+                        .IsUnique();
+
+                    b.ToTable("BudgetAlertDeliveries");
+                });
+
             modelBuilder.Entity("JeemzuApi.Models.BudgetCapabilityGap", b =>
                 {
                     b.Property<Guid>("Id")
@@ -276,6 +303,17 @@ namespace JeemzuApi.Migrations
                 });
 
             modelBuilder.Entity("JeemzuApi.Models.BudgetCapabilityGap", b =>
+                {
+                    b.HasOne("JeemzuApi.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("JeemzuApi.Models.BudgetAlertDelivery", b =>
                 {
                     b.HasOne("JeemzuApi.Models.User", "User")
                         .WithMany()

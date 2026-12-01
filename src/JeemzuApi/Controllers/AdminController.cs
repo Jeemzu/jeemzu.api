@@ -163,12 +163,12 @@ public class AdminController : ControllerBase
         }
         results.Add(dbStatus);
 
-        var budgetConfigured = !string.IsNullOrWhiteSpace(_configuration["OpenAI:ApiKey"]);
+        var budgetConfigured = !string.IsNullOrWhiteSpace(_configuration["BudgetAssistant:OpenAIApiKey"]);
         results.Add(new ServiceHealthStatus
         {
             Service = "Budgetize configuration (not provider availability)",
             Healthy = budgetConfigured,
-            Error = budgetConfigured ? null : "OpenAI:ApiKey is not configured.",
+            Error = budgetConfigured ? null : "BudgetAssistant:OpenAIApiKey is not configured.",
         });
 
         return Ok(results);
