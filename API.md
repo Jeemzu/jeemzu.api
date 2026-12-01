@@ -406,8 +406,9 @@ Returned by the `/api/users/me` endpoints. Only ever served to the account's own
 | `BudgetAssistant__Model`               | Budgetize model (default `gpt-6-luna`)                                           |
 | `BudgetAssistant__MaxOutputTokens`     | Optional Budgetize output-token cap (unset by default)                           |
 | `OpenAI__EmbeddingModel`               | Embedding model for RAG search (default `text-embedding-3-small`)                |
-| `InternalApiKey`                       | Existing knowledge-search `X-Internal-Key` contract (not used by Budgetize)      |
-| `Resend__ApiKey`                       | Enables contact, verification, and password reset email                          |
+| `InternalApiKey`                       | Knowledge-search `X-Internal-Key`; if unset, the endpoint does not require a key |
+| `Resend__ApiKey`                       | Enables contact, account, and Budgetize alert email                              |
+| `Resend__From`                         | Contact sender; use an address from a verified Resend domain                    |
 | `Resend__AccountFrom`                  | From address for account email (falls back to `Resend__From`)                    |
 | `Frontend__BaseUrl`                    | Base URL for verification and reset links (default: `https://jeemzu.me`)         |
 | `Seed__AdminUsername`                  | One-time admin bootstrap; the seeder no-ops once the user exists                 |

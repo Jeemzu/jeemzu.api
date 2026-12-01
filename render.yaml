@@ -45,8 +45,6 @@ services:
         value: jeemzu-api
       - key: Jwt__Audience
         value: jeemzu-frontend
-      - key: Rag__TopK
-        value: "5"
       - key: OpenAI__Model
         value: gpt-6-luna
       - key: OpenAI__EmbeddingModel

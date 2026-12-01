@@ -321,7 +321,8 @@ Service env vars:
 - `BudgetAssistant__OpenAIApiKey` — Budgetize assistant only (secret)
 - `BudgetAssistant__Model` — Budgetize model (default `gpt-6-luna`)
 - `OpenAI__EmbeddingModel` — embedding model for RAG (default `text-embedding-3-small`)
-- `Resend__ApiKey`, `Resend__AccountFrom` — account verification and password reset email
+- `InternalApiKey` — protects knowledge search; without it, that endpoint does not require a key
+- `Resend__ApiKey`, `Resend__From`, `Resend__AccountFrom` — contact, account, and Budgetize alert email; use senders from a verified Resend domain
 - `Frontend__BaseUrl` — base URL used to build verification and reset links
 - `Seed__AdminUsername`, `Seed__AdminEmail`, `Seed__AdminPassword` — one-time admin bootstrap
 - `PORT=8080`
