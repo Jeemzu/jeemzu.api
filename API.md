@@ -367,6 +367,8 @@ Returned by the `/api/users/me` endpoints. Only ever served to the account's own
 
 ## Budgetize forecast and monthly check-in
 
+- `GET /api/budget/workbook-format` returns `{ "version": 2 }` when authenticated. Clients check this before saving workbook and canvas data so older servers cannot silently discard it.
+- The existing budget snapshot accepts an optional `workbook` with a filename, expense/cash-flow sections, and an optional canvas of groups, node positions, and directed connections. Saves retain the existing revision conflict protection and 1 MB request limit. The current Budgetize UI replaces the legacy plan with this workbook when the user explicitly saves.
 - Authenticated `POST /api/budget/forecast` accepts `{budget, today}` and returns a deterministic 12-month daily forecast, including active and recommended fixed transfers, shared-account balances, and each person's balance.
 - The engine runs on the server in cents and uses the same recurrence, pay-period, smoothing, transfer, and daily ledger rules as the browser.
 - `BudgetDataDto` persists `checkIns` (up to 60), `actionAlertsEnabled`, and `actionAlertsEnabledOnISO` in the existing JSONB snapshot. Older snapshots default to no check-ins and disabled alerts.

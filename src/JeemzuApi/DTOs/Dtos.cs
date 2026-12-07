@@ -575,6 +575,8 @@ public class BudgetPersonalExpenseDto
 /// </summary>
 public class BudgetDataDto
 {
+    public BudgetWorkbookDto? Workbook { get; set; }
+
     [Required]
     [MaxLength(200)]
     public List<BudgetPersonDto> People { get; set; } = [];
@@ -634,6 +636,86 @@ public class BudgetDataDto
 
     [RegularExpression(BudgetRecurrence.DatePattern)]
     public string? ActionAlertsEnabledOnISO { get; set; }
+}
+
+public class BudgetWorkbookDto
+{
+    [Required, MaxLength(255)]
+    public string FileName { get; set; } = string.Empty;
+
+    [Required, MaxLength(2)]
+    public List<BudgetWorkbookSectionDto> Sections { get; set; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BudgetWorkbookCanvasDto? Canvas { get; set; }
+}
+
+public class BudgetWorkbookCanvasDto
+{
+    [Required, MaxLength(1000)]
+    public List<BudgetCanvasGroupDto> Groups { get; set; } = [];
+
+    [Required, MaxLength(12000)]
+    public List<BudgetCanvasNodeDto> Nodes { get; set; } = [];
+
+    [Required, MaxLength(12000)]
+    public List<BudgetCanvasConnectionDto> Connections { get; set; } = [];
+}
+
+public class BudgetCanvasGroupDto
+{
+    [Required, MaxLength(100)]
+    public string Id { get; set; } = string.Empty;
+    [Required, MaxLength(200)]
+    public string Title { get; set; } = string.Empty;
+    [Required, RegularExpression("^(expenses|cashFlow)$")]
+    public string Kind { get; set; } = string.Empty;
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+}
+
+public class BudgetCanvasNodeDto
+{
+    [Required, MaxLength(100)]
+    public string Id { get; set; } = string.Empty;
+    [Required, MaxLength(100)]
+    public string GroupId { get; set; } = string.Empty;
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+}
+
+public class BudgetCanvasConnectionDto
+{
+    [Required, MaxLength(100)]
+    public string Id { get; set; } = string.Empty;
+    [Required, MaxLength(100)]
+    public string Source { get; set; } = string.Empty;
+    [Required, MaxLength(100)]
+    public string Target { get; set; } = string.Empty;
+    [MaxLength(200)]
+    public string Label { get; set; } = string.Empty;
+    public bool Suggested { get; set; }
+}
+
+public class BudgetWorkbookSectionDto
+{
+    [Required, RegularExpression("^(expenses|cashFlow)$")]
+    public string Kind { get; set; } = string.Empty;
+
+    [Required, MaxLength(1000)]
+    public string Title { get; set; } = string.Empty;
+
+    [Required, MaxLength(1000)]
+    public List<string> Notes { get; set; } = [];
+
+    [Required, MaxLength(40)]
+    public List<string> Headers { get; set; } = [];
+
+    [Required, MaxLength(5000)]
+    public List<List<string>> Rows { get; set; } = [];
 }
 
 public static class BudgetLifeEventKind

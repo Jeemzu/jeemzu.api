@@ -8,6 +8,36 @@ public sealed class BudgetDataDtoTests
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     [Fact]
+    public void RoundTripsWorkbookCellsAndNotes()
+    {
+        var data = new BudgetDataDto
+        {
+            Workbook = new()
+            {
+                FileName = "budget.xlsx",
+                Sections = [new()
+                {
+                    Kind = "expenses", Title = "Expenses", Notes = ["Reminder"],
+                    Headers = ["Account / bill", "Notes"],
+                    Rows = [["Example", "Details"]],
+                }],
+                Canvas = new()
+                {
+                    Groups = [new() { Id = "group:1", Title = "Group", Kind = "expenses", X = -10, Y = 20, Width = 750, Height = 350 }],
+                    Nodes = [new() { Id = "expenses:row:0", GroupId = "group:1", X = 20, Y = 56, Width = 220 }],
+                    Connections = [new() { Id = "edge:1", Source = "expenses:row:0", Target = "flow:autopay", Label = "Transfer", Suggested = true }],
+                },
+            },
+        };
+        var back = JsonSerializer.Deserialize<BudgetDataDto>(JsonSerializer.Serialize(data, Web), Web)!;
+        Assert.Equal("Reminder", back.Workbook!.Sections[0].Notes[0]);
+        Assert.Equal("Details", back.Workbook.Sections[0].Rows[0][1]);
+        Assert.Equal(-10, back.Workbook.Canvas!.Groups[0].X);
+        Assert.Equal("group:1", back.Workbook.Canvas.Nodes[0].GroupId);
+        Assert.True(back.Workbook.Canvas.Connections[0].Suggested);
+    }
+
+    [Fact]
     public void PassesLegacyScheduleThroughForClientMigration()
     {
         const string legacy = """

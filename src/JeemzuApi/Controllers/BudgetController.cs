@@ -36,6 +36,10 @@ public class BudgetController : ControllerBase
         _logger = logger;
     }
 
+    /// <summary>Indicates that workbook snapshots are supported by this API.</summary>
+    [HttpGet("workbook-format")]
+    public IActionResult WorkbookFormat() => Ok(new { version = 2 });
+
     /// <summary>Returns the saved budget, or 404 when the user has not saved one yet.</summary>
     [HttpGet]
     public async Task<ActionResult<BudgetSnapshotResponse>> GetBudget(CancellationToken ct)
